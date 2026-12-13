@@ -1,4 +1,5 @@
 #include <iostream>
+#include <limits>
 #include <string>
 
 struct MenuItem {
@@ -7,7 +8,7 @@ struct MenuItem {
 };
 
 void printMenu(const MenuItem menu[], int menuSize) {
-    std::cout << "\n--- Меню ---\n";
+    std::cout << "\n--- Меню ресторана ---\n";
     for (int i = 0; i < menuSize; ++i) {
         std::cout << i + 1 << ". " << menu[i].name << " — "
                   << menu[i].price << " руб.\n";
@@ -24,27 +25,33 @@ int main() {
 
     bool isRunning = true;
     while (isRunning) {
-        std::cout << "\n=== Ресторан: заказы ===\n"
-                  << "1. Показать меню\n"
-                  << "0. Выход\n"
-                  << "Выберите действие: ";
+        std::cout << "\nВведите номер действия:\n"
+                  << "1 — Меню\n"
+                  << "2 — Заказ\n"
+                  << "0 — Выход\n"
+                  << "Ваш выбор: ";
 
         int choice = -1;
         if (!(std::cin >> choice)) {
-            std::cout << "Ошибка: введите номер пункта меню.\n";
-            return 1;
+            std::cout << "Ошибка: введите число из меню.\n";
+            std::cin.clear();
+            std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+            continue;
         }
 
         switch (choice) {
             case 1:
                 printMenu(menu, menuSize);
                 break;
+            case 2:
+                std::cout << "Раздел заказов добавим следующим шагом.\n";
+                break;
             case 0:
                 isRunning = false;
                 std::cout << "До свидания!\n";
                 break;
             default:
-                std::cout << "Такого пункта нет. Попробуйте ещё раз.\n";
+                std::cout << "Такого пункта нет. Выберите 1, 2 или 0.\n";
                 break;
         }
     }
