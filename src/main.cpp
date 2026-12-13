@@ -1,3 +1,4 @@
+#include <clocale>
 #include <iostream>
 #include <limits>
 #include <string>
@@ -16,6 +17,12 @@ void printMenu(const MenuItem menu[], int menuSize) {
 }
 
 int main() {
+#ifdef _WIN32
+    std::setlocale(LC_ALL, ".UTF8");
+#else
+    std::setlocale(LC_ALL, "");
+#endif
+
     const MenuItem menu[] = {
         {"Борщ", 350.0},
         {"Пельмени", 420.0},
