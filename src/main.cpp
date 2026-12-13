@@ -413,6 +413,43 @@ public:
         total_ += item.price * quantity;
     }
 
+    int itemCount() const {
+        return count_;
+    }
+
+    bool updateQuantity(int position, int newQuantity) {
+        if (position < 1 || position > count_ || newQuantity < 1 || newQuantity > 99) {
+            return false;
+        }
+
+        OrderLine& line = items_[position - 1];
+        total_ += line.item.price * (newQuantity - line.quantity);
+        line.quantity = newQuantity;
+        return true;
+    }
+
+    bool removeItem(int position) {
+        if (position < 1 || position > count_) {
+            return false;
+        }
+
+        const int index = position - 1;
+        total_ -= items_[index].item.price * items_[index].quantity;
+        for (int i = index; i < count_ - 1; ++i) {
+            items_[i] = items_[i + 1];
+        }
+        --count_;
+        if (count_ == 0) {
+            total_ = 0.0;
+        }
+        return true;
+    }
+
+    void clear() {
+        count_ = 0;
+        total_ = 0.0;
+    }
+
     void printReceipt() const {
         if (count_ == 0) {
             std::cout << "Заказ пуст. Чек не сформирован.\n";
@@ -442,45 +479,133 @@ private:
 };
 
 void createOrder(const MenuItem menu[], int menuSize) {
-    if (menuSize == 0) {
-        std::cout << "Сначала добавьте блюда в меню.\n";
-        return;
-    }
-
     Order order;
-    bool isAddingItems = true;
+    bool isManagingOrder = true;
 
-    while (isAddingItems) {
-        printMenu(menu, menuSize);
-        std::cout << "0. Завершить заказ\n";
+    while (isManagingOrder) {
+        std::cout << "\n--- Работа с заказом ---\n"
+                  << "1 — Добавить блюдо\n"
+                  << "2 — Изменить количество\n"
+                  << "3 — Удалить позицию\n"
+                  << "4 — Показать заказ\n"
+                  << "5 — Очистить заказ\n"
+                  << "0 — Завершить оформление\n";
 
-        int choice = 0;
-        if (!readInteger("Введите номер блюда: ", choice)) {
+        int action = -1;
+        if (!readInteger("Выберите действие: ", action)) {
             std::cout << "\nВвод завершён.\n";
             break;
         }
-        if (choice == 0) {
-            isAddingItems = false;
-            continue;
-        }
-        if (choice < 1 || choice > menuSize) {
-            std::cout << "Такого блюда нет. Выберите номер из меню или 0.\n";
-            continue;
-        }
 
-        int quantity = 0;
-        if (!readInteger("Количество порций (от 1 до 99): ", quantity)) {
-            std::cout << "\nВвод завершён.\n";
-            break;
-        }
-        if (quantity < 1 || quantity > 99) {
-            std::cout << "Количество должно быть от 1 до 99.\n";
-            continue;
-        }
+        switch (action) {
+            case 1: {
+                if (menuSize == 0) {
+                    std::cout << "Сначала добавьте блюда в меню.\n";
+                    break;
+                }
+                printMenu(menu, menuSize);
+                int dishNumber = 0;
+                if (!readInteger("Номер блюда: ", dishNumber)) {
+                    isManagingOrder = false;
+                    break;
+                }
+                if (dishNumber < 1 || dishNumber > menuSize) {
+                    std::cout << "Блюда с таким номером нет.\n";
+                    break;
+                }
 
-        order.addItem(menu[choice - 1], quantity);
-        std::cout << "Добавлено: " << menu[choice - 1].name
-                  << " — " << quantity << " порц.\n";
+                int quantity = 0;
+                if (!readInteger("Количество порций (от 1 до 99): ", quantity)) {
+                    isManagingOrder = false;
+                    break;
+                }
+                if (quantity < 1 || quantity > 99) {
+                    std::cout << "Количество должно быть от 1 до 99.\n";
+                    break;
+                }
+                order.addItem(menu[dishNumber - 1], quantity);
+                std::cout << "Добавлено: " << menu[dishNumber - 1].name
+                          << " — " << quantity << " порц.\n";
+                break;
+            }
+            case 2: {
+                if (order.itemCount() == 0) {
+                    std::cout << "Заказ пуст.\n";
+                    break;
+                }
+                order.printReceipt();
+                int position = 0;
+                if (!readInteger("Номер позиции для изменения: ", position)) {
+                    isManagingOrder = false;
+                    break;
+                }
+                int quantity = 0;
+                if (!readInteger("Новое количество порций (от 1 до 99): ", quantity)) {
+                    isManagingOrder = false;
+                    break;
+                }
+                if (!order.updateQuantity(position, quantity)) {
+                    std::cout << "Проверьте номер позиции и количество порций.\n";
+                } else {
+                    std::cout << "Количество обновлено.\n";
+                }
+                break;
+            }
+            case 3: {
+                if (order.itemCount() == 0) {
+                    std::cout << "Заказ пуст.\n";
+                    break;
+                }
+                order.printReceipt();
+                int position = 0;
+                if (!readInteger("Номер позиции для удаления: ", position)) {
+                    isManagingOrder = false;
+                    break;
+                }
+                if (position < 1 || position > order.itemCount()) {
+                    std::cout << "Позиции с таким номером нет.\n";
+                    break;
+                }
+                int confirmation = 0;
+                if (!readInteger("Удалить позицию? 1 — Да, 0 — Нет: ", confirmation)) {
+                    isManagingOrder = false;
+                    break;
+                }
+                if (confirmation == 1 && order.removeItem(position)) {
+                    std::cout << "Позиция удалена.\n";
+                } else {
+                    std::cout << "Удаление отменено.\n";
+                }
+                break;
+            }
+            case 4:
+                order.printReceipt();
+                break;
+            case 5: {
+                if (order.itemCount() == 0) {
+                    std::cout << "Заказ уже пуст.\n";
+                    break;
+                }
+                int confirmation = 0;
+                if (!readInteger("Очистить весь заказ? 1 — Да, 0 — Нет: ", confirmation)) {
+                    isManagingOrder = false;
+                    break;
+                }
+                if (confirmation == 1) {
+                    order.clear();
+                    std::cout << "Заказ очищен.\n";
+                } else {
+                    std::cout << "Очистка отменена.\n";
+                }
+                break;
+            }
+            case 0:
+                isManagingOrder = false;
+                break;
+            default:
+                std::cout << "Такого пункта нет. Выберите число от 0 до 5.\n";
+                break;
+        }
     }
 
     order.printReceipt();
