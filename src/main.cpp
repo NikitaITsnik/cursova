@@ -14,6 +14,7 @@
 #include <sstream>
 #include <string>
 
+// Категории перечислены в порядке отображения в меню.
 enum class MenuCategory {
     Salads,
     Soups,
@@ -22,12 +23,14 @@ enum class MenuCategory {
     Drinks
 };
 
+// Данные одного блюда, которые хранятся в меню и копируются в заказ.
 struct MenuItem {
     std::string name;
     double price;
     MenuCategory category;
 };
 
+// Позиция чека: выбранное блюдо и количество порций.
 struct OrderLine {
     MenuItem item;
     int quantity;
@@ -73,6 +76,7 @@ void printMenu(const MenuItem menu[], int menuSize) {
     }
 }
 
+// Читает целое число; при ошибке ввода очищает поток и просит повторить ввод.
 bool readInteger(const std::string& prompt, int& value) {
     while (true) {
         std::cout << prompt;
@@ -89,6 +93,7 @@ bool readInteger(const std::string& prompt, int& value) {
     }
 }
 
+// Не принимает нулевую, отрицательную или некорректную цену.
 bool readPositivePrice(double& price) {
     while (true) {
         std::cout << "Цена (больше 0): ";
@@ -164,6 +169,7 @@ bool readMenuItemFields(MenuItem& item) {
     return readCategory(item.category);
 }
 
+// Запрещает дубли названий; ignoredIndex используется при изменении блюда.
 bool menuContainsName(const MenuItem menu[], int menuSize,
                       const std::string& name, int ignoredIndex = -1) {
     for (int i = 0; i < menuSize; ++i) {
@@ -174,6 +180,7 @@ bool menuContainsName(const MenuItem menu[], int menuSize,
     return false;
 }
 
+// После добавления или изменения возвращает категории в заданный порядок.
 void sortMenuByCategory(MenuItem menu[], int menuSize) {
     for (int i = 1; i < menuSize; ++i) {
         const MenuItem currentItem = menu[i];
@@ -188,6 +195,7 @@ void sortMenuByCategory(MenuItem menu[], int menuSize) {
     }
 }
 
+// При заполнении массива увеличивает его вместимость, сохраняя уже добавленные блюда.
 void addMenuItem(MenuItem*& menu, int& menuSize, int& menuCapacity,
                  const MenuItem& item) {
     if (menuSize == menuCapacity) {
@@ -206,6 +214,7 @@ void addMenuItem(MenuItem*& menu, int& menuSize, int& menuCapacity,
     sortMenuByCategory(menu, menuSize);
 }
 
+// Формат строки menu.txt: название, цена и номер категории через табуляцию.
 bool saveMenuToFile(const MenuItem menu[], int menuSize) {
     std::ofstream output(kMenuFileName, std::ios::out | std::ios::trunc);
     if (!output) {
@@ -220,6 +229,7 @@ bool saveMenuToFile(const MenuItem menu[], int menuSize) {
     return output.good();
 }
 
+// Загружает корректные строки; повреждённые записи пропускает с предупреждением.
 bool loadMenuFromFile(MenuItem*& menu, int& menuSize, int& menuCapacity) {
     std::ifstream input(kMenuFileName);
     if (!input) {
@@ -377,17 +387,20 @@ void removeMenuItem(MenuItem menu[], int& menuSize) {
     }
 }
 
+// Заказ владеет динамическим массивом позиций и освобождает память в деструкторе.
 class Order {
 public:
     Order() : items_(new OrderLine[5]), count_(0), capacity_(5), total_(0.0) {}
 
     ~Order() {
+        // Освобождаем буфер, выделенный конструктором или при расширении массива.
         delete[] items_;
     }
 
     Order(const Order&) = delete;
     Order& operator=(const Order&) = delete;
 
+    // Повторно выбранное блюдо объединяется с уже имеющейся позицией.
     void addItem(const MenuItem& item, int quantity) {
         for (int i = 0; i < count_; ++i) {
             if (items_[i].item.name == item.name) {
@@ -418,6 +431,7 @@ public:
         return count_;
     }
 
+    // Пересчитывает итоговую сумму после изменения числа порций.
     bool updateQuantity(int position, int newQuantity) {
         if (position < 1 || position > count_ || newQuantity < 1 || newQuantity > 99) {
             return false;
@@ -429,6 +443,7 @@ public:
         return true;
     }
 
+    // Удаляет позицию и сдвигает оставшиеся элементы массива.
     bool removeItem(int position) {
         if (position < 1 || position > count_) {
             return false;
@@ -446,6 +461,7 @@ public:
         return true;
     }
 
+    // Очищает заказ, не освобождая буфер, чтобы его можно было использовать повторно.
     void clear() {
         count_ = 0;
         total_ = 0.0;
@@ -459,6 +475,7 @@ public:
         printReceiptTo(std::cout);
     }
 
+    // Добавляет чек в конец файла, не стирая чеки предыдущих заказов.
     bool appendReceiptToFile() const {
         if (count_ == 0) {
             return false;
@@ -475,6 +492,7 @@ public:
     }
 
 private:
+    // Одинаково форматирует чек для вывода в консоль и записи в файл.
     void printReceiptTo(std::ostream& output) const {
         output << "========== ЧЕК ==========\n";
         for (int i = 0; i < count_; ++i) {
@@ -497,6 +515,7 @@ private:
     double total_;
 };
 
+// Управляет заказом до подтверждения завершения оформления.
 void createOrder(const MenuItem menu[], int menuSize) {
     Order order;
     bool isManagingOrder = true;
@@ -638,6 +657,7 @@ void createOrder(const MenuItem menu[], int menuSize) {
     }
 }
 
+// Обрабатывает поиск и операции добавления, изменения и удаления блюд.
 void manageMenu(MenuItem*& menu, int& menuSize, int& menuCapacity) {
     bool isManaging = true;
     while (isManaging) {
