@@ -5,6 +5,7 @@
 #include <windows.h>
 #endif
 
+#include <cmath>
 #include <clocale>
 #include <iomanip>
 #include <iostream>
@@ -44,6 +45,238 @@ const char* getCategoryName(MenuCategory category) {
             return "Напитки";
     }
     return "Другое";
+}
+
+void printMenuItem(const MenuItem& item, int number) {
+    std::cout << number << ". " << item.name << " — "
+              << std::fixed << std::setprecision(2)
+              << item.price << " руб.\n";
+}
+
+void printMenu(const MenuItem menu[], int menuSize) {
+    std::cout << "\n--- Меню ресторана ---\n";
+    if (menuSize == 0) {
+        std::cout << "В меню пока нет блюд.\n";
+        return;
+    }
+
+    for (int i = 0; i < menuSize; ++i) {
+        if (i == 0 || menu[i].category != menu[i - 1].category) {
+            std::cout << "\n" << getCategoryName(menu[i].category) << ":\n";
+        }
+        printMenuItem(menu[i], i + 1);
+    }
+}
+
+bool readInteger(const std::string& prompt, int& value) {
+    while (true) {
+        std::cout << prompt;
+        if (std::cin >> value) {
+            return true;
+        }
+        if (std::cin.eof()) {
+            return false;
+        }
+
+        std::cout << "Ошибка: введите целое число.\n";
+        std::cin.clear();
+        std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+    }
+}
+
+bool readPositivePrice(double& price) {
+    while (true) {
+        std::cout << "Цена (больше 0): ";
+        if (std::cin >> price) {
+            if (std::isfinite(price) && price > 0.0) {
+                return true;
+            }
+            std::cout << "Цена должна быть положительным числом.\n";
+            continue;
+        }
+        if (std::cin.eof()) {
+            return false;
+        }
+
+        std::cout << "Ошибка: введите цену числом.\n";
+        std::cin.clear();
+        std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+    }
+}
+
+void printCategoryChoices() {
+    std::cout << "Категория блюда:\n"
+              << "1 — Салаты\n"
+              << "2 — Супы\n"
+              << "3 — Горячее\n"
+              << "4 — Десерты\n"
+              << "5 — Напитки\n";
+}
+
+bool readCategory(MenuCategory& category) {
+    while (true) {
+        printCategoryChoices();
+        int choice = 0;
+        if (!readInteger("Выберите категорию: ", choice)) {
+            return false;
+        }
+
+        switch (choice) {
+            case 1:
+                category = MenuCategory::Salads;
+                return true;
+            case 2:
+                category = MenuCategory::Soups;
+                return true;
+            case 3:
+                category = MenuCategory::MainCourses;
+                return true;
+            case 4:
+                category = MenuCategory::Desserts;
+                return true;
+            case 5:
+                category = MenuCategory::Drinks;
+                return true;
+            default:
+                std::cout << "Такой категории нет. Выберите число от 1 до 5.\n";
+                break;
+        }
+    }
+}
+
+bool readMenuItemFields(MenuItem& item) {
+    std::cout << "Название блюда: ";
+    if (!std::getline(std::cin >> std::ws, item.name)) {
+        return false;
+    }
+    if (!readPositivePrice(item.price)) {
+        return false;
+    }
+    return readCategory(item.category);
+}
+
+bool menuContainsName(const MenuItem menu[], int menuSize,
+                      const std::string& name, int ignoredIndex = -1) {
+    for (int i = 0; i < menuSize; ++i) {
+        if (i != ignoredIndex && menu[i].name == name) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void sortMenuByCategory(MenuItem menu[], int menuSize) {
+    for (int i = 1; i < menuSize; ++i) {
+        const MenuItem currentItem = menu[i];
+        int position = i - 1;
+        while (position >= 0 &&
+               static_cast<int>(menu[position].category) >
+                   static_cast<int>(currentItem.category)) {
+            menu[position + 1] = menu[position];
+            --position;
+        }
+        menu[position + 1] = currentItem;
+    }
+}
+
+void addMenuItem(MenuItem*& menu, int& menuSize, int& menuCapacity,
+                 const MenuItem& item) {
+    if (menuSize == menuCapacity) {
+        const int newCapacity = menuCapacity * 2;
+        MenuItem* expandedMenu = new MenuItem[newCapacity];
+        for (int i = 0; i < menuSize; ++i) {
+            expandedMenu[i] = menu[i];
+        }
+        delete[] menu;
+        menu = expandedMenu;
+        menuCapacity = newCapacity;
+    }
+
+    menu[menuSize] = item;
+    ++menuSize;
+    sortMenuByCategory(menu, menuSize);
+}
+
+void searchMenu(const MenuItem menu[], int menuSize) {
+    std::string query;
+    std::cout << "Введите часть названия блюда: ";
+    if (!std::getline(std::cin >> std::ws, query)) {
+        return;
+    }
+
+    int matches = 0;
+    for (int i = 0; i < menuSize; ++i) {
+        if (menu[i].name.find(query) != std::string::npos) {
+            std::cout << getCategoryName(menu[i].category) << " — ";
+            printMenuItem(menu[i], i + 1);
+            ++matches;
+        }
+    }
+    if (matches == 0) {
+        std::cout << "Блюда по запросу не найдены.\n";
+    }
+}
+
+void editMenuItem(MenuItem menu[], int menuSize) {
+    if (menuSize == 0) {
+        std::cout << "Меню пустое. Изменять нечего.\n";
+        return;
+    }
+
+    printMenu(menu, menuSize);
+    int number = 0;
+    if (!readInteger("Номер блюда для изменения: ", number)) {
+        return;
+    }
+    if (number < 1 || number > menuSize) {
+        std::cout << "Блюда с таким номером нет.\n";
+        return;
+    }
+
+    MenuItem updatedItem;
+    std::cout << "Введите новые данные.\n";
+    if (!readMenuItemFields(updatedItem)) {
+        return;
+    }
+    if (menuContainsName(menu, menuSize, updatedItem.name, number - 1)) {
+        std::cout << "Блюдо с таким названием уже есть. Изменения отменены.\n";
+        return;
+    }
+    menu[number - 1] = updatedItem;
+    sortMenuByCategory(menu, menuSize);
+    std::cout << "Блюдо обновлено.\n";
+}
+
+void removeMenuItem(MenuItem menu[], int& menuSize) {
+    if (menuSize == 0) {
+        std::cout << "Меню пустое. Удалять нечего.\n";
+        return;
+    }
+
+    printMenu(menu, menuSize);
+    int number = 0;
+    if (!readInteger("Номер блюда для удаления: ", number)) {
+        return;
+    }
+    if (number < 1 || number > menuSize) {
+        std::cout << "Блюда с таким номером нет.\n";
+        return;
+    }
+
+    int confirmation = 0;
+    if (!readInteger("Удалить блюдо? 1 — Да, 0 — Нет: ", confirmation)) {
+        return;
+    }
+    if (confirmation != 1) {
+        std::cout << "Удаление отменено.\n";
+        return;
+    }
+
+    for (int i = number - 1; i < menuSize - 1; ++i) {
+        menu[i] = menu[i + 1];
+    }
+    --menuSize;
+    std::cout << "Блюдо удалено из меню.\n";
 }
 
 class Order {
@@ -111,40 +344,24 @@ private:
     double total_;
 };
 
-void printMenu(const MenuItem menu[], int menuSize) {
-    std::cout << "\n--- Меню ресторана ---\n";
-
-    for (int i = 0; i < menuSize; ++i) {
-        if (i == 0 || menu[i].category != menu[i - 1].category) {
-            std::cout << "\n" << getCategoryName(menu[i].category) << ":\n";
-        }
-        std::cout << i + 1 << ". " << menu[i].name << " — "
-                  << std::fixed << std::setprecision(2)
-                  << menu[i].price << " руб.\n";
-    }
-}
-
 void createOrder(const MenuItem menu[], int menuSize) {
+    if (menuSize == 0) {
+        std::cout << "Сначала добавьте блюда в меню.\n";
+        return;
+    }
+
     Order order;
     bool isAddingItems = true;
 
     while (isAddingItems) {
         printMenu(menu, menuSize);
-        std::cout << "0. Завершить заказ\n"
-                  << "Введите номер блюда: ";
+        std::cout << "0. Завершить заказ\n";
 
-        int choice = -1;
-        if (!(std::cin >> choice)) {
-            if (std::cin.eof()) {
-                std::cout << "\nВвод завершён.\n";
-                break;
-            }
-            std::cout << "Ошибка: введите номер блюда цифрами.\n";
-            std::cin.clear();
-            std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
-            continue;
+        int choice = 0;
+        if (!readInteger("Введите номер блюда: ", choice)) {
+            std::cout << "\nВвод завершён.\n";
+            break;
         }
-
         if (choice == 0) {
             isAddingItems = false;
             continue;
@@ -155,16 +372,9 @@ void createOrder(const MenuItem menu[], int menuSize) {
         }
 
         int quantity = 0;
-        std::cout << "Количество порций (от 1 до 99): ";
-        if (!(std::cin >> quantity)) {
-            if (std::cin.eof()) {
-                std::cout << "\nВвод завершён.\n";
-                break;
-            }
-            std::cout << "Ошибка: введите количество цифрами.\n";
-            std::cin.clear();
-            std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
-            continue;
+        if (!readInteger("Количество порций (от 1 до 99): ", quantity)) {
+            std::cout << "\nВвод завершён.\n";
+            break;
         }
         if (quantity < 1 || quantity > 99) {
             std::cout << "Количество должно быть от 1 до 99.\n";
@@ -179,6 +389,57 @@ void createOrder(const MenuItem menu[], int menuSize) {
     order.printReceipt();
 }
 
+void manageMenu(MenuItem*& menu, int& menuSize, int& menuCapacity) {
+    bool isManaging = true;
+    while (isManaging) {
+        std::cout << "\n--- Управление меню ---\n"
+                  << "1 — Показать блюда\n"
+                  << "2 — Найти блюдо\n"
+                  << "3 — Добавить блюдо\n"
+                  << "4 — Изменить блюдо\n"
+                  << "5 — Удалить блюдо\n"
+                  << "0 — Назад\n";
+
+        int action = -1;
+        if (!readInteger("Выберите действие: ", action)) {
+            return;
+        }
+
+        switch (action) {
+            case 1:
+                printMenu(menu, menuSize);
+                break;
+            case 2:
+                searchMenu(menu, menuSize);
+                break;
+            case 3: {
+                MenuItem newItem;
+                if (readMenuItemFields(newItem)) {
+                    if (menuContainsName(menu, menuSize, newItem.name)) {
+                        std::cout << "Блюдо с таким названием уже есть.\n";
+                    } else {
+                        addMenuItem(menu, menuSize, menuCapacity, newItem);
+                        std::cout << "Блюдо добавлено в меню.\n";
+                    }
+                }
+                break;
+            }
+            case 4:
+                editMenuItem(menu, menuSize);
+                break;
+            case 5:
+                removeMenuItem(menu, menuSize);
+                break;
+            case 0:
+                isManaging = false;
+                break;
+            default:
+                std::cout << "Такого пункта нет. Выберите число от 0 до 5.\n";
+                break;
+        }
+    }
+}
+
 int main() {
 #ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
@@ -188,7 +449,7 @@ int main() {
     std::setlocale(LC_ALL, "");
 #endif
 
-    const MenuItem menu[] = {
+    const MenuItem sampleMenu[] = {
         {"Салат «Цезарь»", 390.0, MenuCategory::Salads},
         {"Салат овощной", 280.0, MenuCategory::Salads},
         {"Борщ", 350.0, MenuCategory::Soups},
@@ -199,26 +460,26 @@ int main() {
         {"Чай", 120.0, MenuCategory::Drinks},
         {"Лимонад", 180.0, MenuCategory::Drinks}
     };
-    const int menuSize = static_cast<int>(sizeof(menu) / sizeof(menu[0]));
+    const int sampleMenuSize = static_cast<int>(sizeof(sampleMenu) / sizeof(sampleMenu[0]));
+    int menuCapacity = 10;
+    int menuSize = sampleMenuSize;
+    MenuItem* menu = new MenuItem[menuCapacity];
+    for (int i = 0; i < menuSize; ++i) {
+        menu[i] = sampleMenu[i];
+    }
 
     bool isRunning = true;
     while (isRunning) {
         std::cout << "\nВведите номер действия:\n"
-                  << "1 — Меню\n"
-                  << "2 — Заказ\n"
-                  << "0 — Выход\n"
-                  << "Ваш выбор: ";
+                  << "1 — Показать меню\n"
+                  << "2 — Оформить заказ\n"
+                  << "3 — Управление меню\n"
+                  << "0 — Выход\n";
 
         int choice = -1;
-        if (!(std::cin >> choice)) {
-            if (std::cin.eof()) {
-                std::cout << "\nЗавершение программы.\n";
-                break;
-            }
-            std::cout << "Ошибка: введите число из меню.\n";
-            std::cin.clear();
-            std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
-            continue;
+        if (!readInteger("Ваш выбор: ", choice)) {
+            std::cout << "\nЗавершение программы.\n";
+            break;
         }
 
         switch (choice) {
@@ -228,15 +489,19 @@ int main() {
             case 2:
                 createOrder(menu, menuSize);
                 break;
+            case 3:
+                manageMenu(menu, menuSize, menuCapacity);
+                break;
             case 0:
                 isRunning = false;
                 std::cout << "До свидания!\n";
                 break;
             default:
-                std::cout << "Такого пункта нет. Выберите 1, 2 или 0.\n";
+                std::cout << "Такого пункта нет. Выберите 1, 2, 3 или 0.\n";
                 break;
         }
     }
 
+    delete[] menu;
     return 0;
 }
