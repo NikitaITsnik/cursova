@@ -34,6 +34,7 @@ struct OrderLine {
 };
 
 const char* const kMenuFileName = "menu.txt";
+const char* const kReceiptFileName = "receipt.txt";
 
 const char* getCategoryName(MenuCategory category) {
     switch (category) {
@@ -455,23 +456,41 @@ public:
             std::cout << "Заказ пуст. Чек не сформирован.\n";
             return;
         }
+        printReceiptTo(std::cout);
+    }
 
-        std::cout << "\n========== ЧЕК ==========\n";
-        for (int i = 0; i < count_; ++i) {
-            const double lineTotal = items_[i].item.price * items_[i].quantity;
-            std::cout << i + 1 << ". " << items_[i].item.name << " — "
-                      << std::fixed << std::setprecision(2)
-                      << items_[i].item.price << " руб. x "
-                      << items_[i].quantity << " = "
-                      << lineTotal << " руб.\n";
+    bool appendReceiptToFile() const {
+        if (count_ == 0) {
+            return false;
         }
-        std::cout << "-------------------------\n"
-                  << "Итого: " << std::fixed << std::setprecision(2)
-                  << total_ << " руб.\n"
-                  << "=========================\n";
+
+        std::ofstream output(kReceiptFileName, std::ios::out | std::ios::app);
+        if (!output) {
+            return false;
+        }
+        output << '\n';
+        printReceiptTo(output);
+        output << '\n';
+        return output.good();
     }
 
 private:
+    void printReceiptTo(std::ostream& output) const {
+        output << "========== ЧЕК ==========\n";
+        for (int i = 0; i < count_; ++i) {
+            const double lineTotal = items_[i].item.price * items_[i].quantity;
+            output << i + 1 << ". " << items_[i].item.name << " — "
+                   << std::fixed << std::setprecision(2)
+                   << items_[i].item.price << " руб. x "
+                   << items_[i].quantity << " = "
+                   << lineTotal << " руб.\n";
+        }
+        output << "-------------------------\n"
+               << "Итого: " << std::fixed << std::setprecision(2)
+               << total_ << " руб.\n"
+               << "=========================\n";
+    }
+
     OrderLine* items_;
     int count_;
     int capacity_;
@@ -609,6 +628,14 @@ void createOrder(const MenuItem menu[], int menuSize) {
     }
 
     order.printReceipt();
+    if (order.itemCount() > 0) {
+        if (order.appendReceiptToFile()) {
+            std::cout << "Чек сохранён в файл " << kReceiptFileName << ".\n";
+        } else {
+            std::cout << "Не удалось сохранить чек в файл "
+                      << kReceiptFileName << ".\n";
+        }
+    }
 }
 
 void manageMenu(MenuItem*& menu, int& menuSize, int& menuCapacity) {
