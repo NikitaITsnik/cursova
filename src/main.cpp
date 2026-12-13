@@ -7,9 +7,11 @@
 
 #include <cmath>
 #include <clocale>
+#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <limits>
+#include <sstream>
 #include <string>
 
 enum class MenuCategory {
@@ -30,6 +32,8 @@ struct OrderLine {
     MenuItem item;
     int quantity;
 };
+
+const char* const kMenuFileName = "menu.txt";
 
 const char* getCategoryName(MenuCategory category) {
     switch (category) {
@@ -149,6 +153,10 @@ bool readMenuItemFields(MenuItem& item) {
     if (!std::getline(std::cin >> std::ws, item.name)) {
         return false;
     }
+    if (item.name.find('\t') != std::string::npos) {
+        std::cout << "В названии нельзя использовать символ табуляции.\n";
+        return false;
+    }
     if (!readPositivePrice(item.price)) {
         return false;
     }
@@ -195,6 +203,85 @@ void addMenuItem(MenuItem*& menu, int& menuSize, int& menuCapacity,
     menu[menuSize] = item;
     ++menuSize;
     sortMenuByCategory(menu, menuSize);
+}
+
+bool saveMenuToFile(const MenuItem menu[], int menuSize) {
+    std::ofstream output(kMenuFileName, std::ios::out | std::ios::trunc);
+    if (!output) {
+        return false;
+    }
+
+    for (int i = 0; i < menuSize; ++i) {
+        output << menu[i].name << '\t'
+               << std::setprecision(17) << menu[i].price << '\t'
+               << static_cast<int>(menu[i].category) << '\n';
+    }
+    return output.good();
+}
+
+bool loadMenuFromFile(MenuItem*& menu, int& menuSize, int& menuCapacity) {
+    std::ifstream input(kMenuFileName);
+    if (!input) {
+        return false;
+    }
+
+    int loadedSize = 0;
+    int loadedCapacity = 10;
+    int invalidRows = 0;
+    MenuItem* loadedMenu = new MenuItem[loadedCapacity];
+    std::string line;
+
+    while (std::getline(input, line)) {
+        if (line.empty()) {
+            continue;
+        }
+
+        std::istringstream row(line);
+        std::string name;
+        std::string priceText;
+        std::string categoryText;
+        std::string unexpectedField;
+        if (!std::getline(row, name, '\t') ||
+            !std::getline(row, priceText, '\t') ||
+            !std::getline(row, categoryText) || std::getline(row, unexpectedField)) {
+            ++invalidRows;
+            continue;
+        }
+
+        double price = 0.0;
+        int categoryNumber = -1;
+        char extraCharacter = '\0';
+        std::istringstream priceInput(priceText);
+        std::istringstream categoryInput(categoryText);
+        if (name.empty() || !(priceInput >> price) ||
+            (priceInput >> extraCharacter) || !std::isfinite(price) || price <= 0.0 ||
+            !(categoryInput >> categoryNumber) || (categoryInput >> extraCharacter) ||
+            categoryNumber < static_cast<int>(MenuCategory::Salads) ||
+            categoryNumber > static_cast<int>(MenuCategory::Drinks) ||
+            menuContainsName(loadedMenu, loadedSize, name)) {
+            ++invalidRows;
+            continue;
+        }
+
+        MenuItem item = {name, price, static_cast<MenuCategory>(categoryNumber)};
+        addMenuItem(loadedMenu, loadedSize, loadedCapacity, item);
+    }
+
+    if (input.bad()) {
+        delete[] loadedMenu;
+        return false;
+    }
+
+    delete[] menu;
+    menu = loadedMenu;
+    menuSize = loadedSize;
+    menuCapacity = loadedCapacity;
+
+    if (invalidRows > 0) {
+        std::cout << "Предупреждение: пропущено некорректных строк файла: "
+                  << invalidRows << ".\n";
+    }
+    return true;
 }
 
 void searchMenu(const MenuItem menu[], int menuSize) {
@@ -244,7 +331,12 @@ void editMenuItem(MenuItem menu[], int menuSize) {
     }
     menu[number - 1] = updatedItem;
     sortMenuByCategory(menu, menuSize);
-    std::cout << "Блюдо обновлено.\n";
+    if (saveMenuToFile(menu, menuSize)) {
+        std::cout << "Блюдо обновлено; меню сохранено в файл "
+                  << kMenuFileName << ".\n";
+    } else {
+        std::cout << "Блюдо обновлено в программе, но сохранить файл не удалось.\n";
+    }
 }
 
 void removeMenuItem(MenuItem menu[], int& menuSize) {
@@ -276,7 +368,12 @@ void removeMenuItem(MenuItem menu[], int& menuSize) {
         menu[i] = menu[i + 1];
     }
     --menuSize;
-    std::cout << "Блюдо удалено из меню.\n";
+    if (saveMenuToFile(menu, menuSize)) {
+        std::cout << "Блюдо удалено; меню сохранено в файл "
+                  << kMenuFileName << ".\n";
+    } else {
+        std::cout << "Блюдо удалено из программы, но сохранить файл не удалось.\n";
+    }
 }
 
 class Order {
@@ -419,7 +516,12 @@ void manageMenu(MenuItem*& menu, int& menuSize, int& menuCapacity) {
                         std::cout << "Блюдо с таким названием уже есть.\n";
                     } else {
                         addMenuItem(menu, menuSize, menuCapacity, newItem);
-                        std::cout << "Блюдо добавлено в меню.\n";
+                        if (saveMenuToFile(menu, menuSize)) {
+                            std::cout << "Блюдо добавлено; меню сохранено в файл "
+                                      << kMenuFileName << ".\n";
+                        } else {
+                            std::cout << "Блюдо добавлено в программу, но сохранить файл не удалось.\n";
+                        }
                     }
                 }
                 break;
@@ -466,6 +568,15 @@ int main() {
     MenuItem* menu = new MenuItem[menuCapacity];
     for (int i = 0; i < menuSize; ++i) {
         menu[i] = sampleMenu[i];
+    }
+
+    if (loadMenuFromFile(menu, menuSize, menuCapacity)) {
+        std::cout << "Меню загружено из файла " << kMenuFileName << ".\n";
+    } else {
+        std::cout << "Файл меню не найден или недоступен. Используются примеры.\n";
+        if (!saveMenuToFile(menu, menuSize)) {
+            std::cout << "Не удалось создать файл меню " << kMenuFileName << ".\n";
+        }
     }
 
     bool isRunning = true;
