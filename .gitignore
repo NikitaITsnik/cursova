@@ -1,0 +1,12 @@
+# Build artifacts
+/build/
+/bin/
+*.o
+*.obj
+*.exe
+*.out
+
+# IDE/editor files
+.vscode/
+.idea/
+*.swp
