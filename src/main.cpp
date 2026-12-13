@@ -11,14 +11,44 @@
 #include <limits>
 #include <string>
 
+enum class MenuCategory {
+    Salads,
+    Soups,
+    MainCourses,
+    Desserts,
+    Drinks
+};
+
 struct MenuItem {
     std::string name;
     double price;
+    MenuCategory category;
 };
+
+struct OrderLine {
+    MenuItem item;
+    int quantity;
+};
+
+const char* getCategoryName(MenuCategory category) {
+    switch (category) {
+        case MenuCategory::Salads:
+            return "Салаты";
+        case MenuCategory::Soups:
+            return "Супы";
+        case MenuCategory::MainCourses:
+            return "Горячее";
+        case MenuCategory::Desserts:
+            return "Десерты";
+        case MenuCategory::Drinks:
+            return "Напитки";
+    }
+    return "Другое";
+}
 
 class Order {
 public:
-    Order() : items_(new MenuItem[5]), count_(0), capacity_(5), total_(0.0) {}
+    Order() : items_(new OrderLine[5]), count_(0), capacity_(5), total_(0.0) {}
 
     ~Order() {
         delete[] items_;
@@ -27,10 +57,18 @@ public:
     Order(const Order&) = delete;
     Order& operator=(const Order&) = delete;
 
-    void addItem(const MenuItem& item) {
+    void addItem(const MenuItem& item, int quantity) {
+        for (int i = 0; i < count_; ++i) {
+            if (items_[i].item.name == item.name) {
+                items_[i].quantity += quantity;
+                total_ += item.price * quantity;
+                return;
+            }
+        }
+
         if (count_ == capacity_) {
             const int newCapacity = capacity_ * 2;
-            MenuItem* expandedItems = new MenuItem[newCapacity];
+            OrderLine* expandedItems = new OrderLine[newCapacity];
             for (int i = 0; i < count_; ++i) {
                 expandedItems[i] = items_[i];
             }
@@ -39,9 +77,10 @@ public:
             capacity_ = newCapacity;
         }
 
-        items_[count_] = item;
+        items_[count_].item = item;
+        items_[count_].quantity = quantity;
         ++count_;
-        total_ += item.price;
+        total_ += item.price * quantity;
     }
 
     void printReceipt() const {
@@ -52,9 +91,12 @@ public:
 
         std::cout << "\n========== ЧЕК ==========\n";
         for (int i = 0; i < count_; ++i) {
-            std::cout << i + 1 << ". " << items_[i].name << " — "
+            const double lineTotal = items_[i].item.price * items_[i].quantity;
+            std::cout << i + 1 << ". " << items_[i].item.name << " — "
                       << std::fixed << std::setprecision(2)
-                      << items_[i].price << " руб.\n";
+                      << items_[i].item.price << " руб. x "
+                      << items_[i].quantity << " = "
+                      << lineTotal << " руб.\n";
         }
         std::cout << "-------------------------\n"
                   << "Итого: " << std::fixed << std::setprecision(2)
@@ -63,7 +105,7 @@ public:
     }
 
 private:
-    MenuItem* items_;
+    OrderLine* items_;
     int count_;
     int capacity_;
     double total_;
@@ -71,7 +113,11 @@ private:
 
 void printMenu(const MenuItem menu[], int menuSize) {
     std::cout << "\n--- Меню ресторана ---\n";
+
     for (int i = 0; i < menuSize; ++i) {
+        if (i == 0 || menu[i].category != menu[i - 1].category) {
+            std::cout << "\n" << getCategoryName(menu[i].category) << ":\n";
+        }
         std::cout << i + 1 << ". " << menu[i].name << " — "
                   << std::fixed << std::setprecision(2)
                   << menu[i].price << " руб.\n";
@@ -101,12 +147,33 @@ void createOrder(const MenuItem menu[], int menuSize) {
 
         if (choice == 0) {
             isAddingItems = false;
-        } else if (choice >= 1 && choice <= menuSize) {
-            order.addItem(menu[choice - 1]);
-            std::cout << "Добавлено в заказ: " << menu[choice - 1].name << ".\n";
-        } else {
-            std::cout << "Такого блюда нет. Выберите номер из меню или 0.\n";
+            continue;
         }
+        if (choice < 1 || choice > menuSize) {
+            std::cout << "Такого блюда нет. Выберите номер из меню или 0.\n";
+            continue;
+        }
+
+        int quantity = 0;
+        std::cout << "Количество порций (от 1 до 99): ";
+        if (!(std::cin >> quantity)) {
+            if (std::cin.eof()) {
+                std::cout << "\nВвод завершён.\n";
+                break;
+            }
+            std::cout << "Ошибка: введите количество цифрами.\n";
+            std::cin.clear();
+            std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+            continue;
+        }
+        if (quantity < 1 || quantity > 99) {
+            std::cout << "Количество должно быть от 1 до 99.\n";
+            continue;
+        }
+
+        order.addItem(menu[choice - 1], quantity);
+        std::cout << "Добавлено: " << menu[choice - 1].name
+                  << " — " << quantity << " порц.\n";
     }
 
     order.printReceipt();
@@ -122,9 +189,15 @@ int main() {
 #endif
 
     const MenuItem menu[] = {
-        {"Борщ", 350.0},
-        {"Пельмени", 420.0},
-        {"Чай", 120.0}
+        {"Салат «Цезарь»", 390.0, MenuCategory::Salads},
+        {"Салат овощной", 280.0, MenuCategory::Salads},
+        {"Борщ", 350.0, MenuCategory::Soups},
+        {"Крем-суп грибной", 320.0, MenuCategory::Soups},
+        {"Пельмени", 420.0, MenuCategory::MainCourses},
+        {"Курица с рисом", 520.0, MenuCategory::MainCourses},
+        {"Чизкейк", 300.0, MenuCategory::Desserts},
+        {"Чай", 120.0, MenuCategory::Drinks},
+        {"Лимонад", 180.0, MenuCategory::Drinks}
     };
     const int menuSize = static_cast<int>(sizeof(menu) / sizeof(menu[0]));
 
