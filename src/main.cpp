@@ -410,6 +410,20 @@ void searchMenu(const MenuItem menu[], int menuSize) {
     }
 }
 
+bool readYesNo(const std::string& prompt, bool& answer) {
+    while (true) {
+        int choice = -1;
+        if (!readInteger(prompt, choice)) {
+            return false;
+        }
+        if (choice == 0 || choice == 1) {
+            answer = choice == 1;
+            return true;
+        }
+        std::cout << "Введите 1 для ответа «Да» или 0 для ответа «Нет».\n";
+    }
+}
+
 void editMenuItem(MenuItem menu[], int menuSize) {
     if (menuSize == 0) {
         std::cout << "Меню пустое. Изменять нечего.\n";
@@ -427,13 +441,21 @@ void editMenuItem(MenuItem menu[], int menuSize) {
     }
 
     MenuItem updatedItem = menu[number - 1];
-    std::cout << "Введите новое название блюда: ";
-    if (!std::getline(std::cin >> std::ws, updatedItem.name)) {
+    bool changeName = false;
+    if (!readYesNo("Нужно изменить название? 1 — Да, 0 — Нет: ", changeName)) {
         return;
     }
-    if (updatedItem.name.find('\t') != std::string::npos) {
-        std::cout << "В названии нельзя использовать символ табуляции.\n";
-        return;
+    if (changeName) {
+        std::cout << "Новое название блюда: ";
+        if (!std::getline(std::cin >> std::ws, updatedItem.name)) {
+            return;
+        }
+        if (updatedItem.name.find('\t') != std::string::npos) {
+            std::cout << "В названии нельзя использовать символ табуляции.\n";
+            return;
+        }
+    } else {
+        std::cout << "Название останется прежним: " << updatedItem.name << ".\n";
     }
     if (!readPositivePrice(updatedItem.price)) {
         return;
