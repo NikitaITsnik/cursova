@@ -10,3 +10,8 @@
 .vscode/
 .idea/
 *.swp
+
+# Локальные данные, создаваемые программой
+menu.csv
+menu.txt
+receipt.txt

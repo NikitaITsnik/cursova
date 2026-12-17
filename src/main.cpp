@@ -36,7 +36,8 @@ struct OrderLine {
     int quantity;
 };
 
-const char* const kMenuFileName = "menu.txt";
+const char* const kMenuFileName = "menu.csv";
+const char* const kLegacyMenuFileName = "menu.txt";
 const char* const kReceiptFileName = "receipt.txt";
 
 const char* getCategoryName(MenuCategory category) {
@@ -214,24 +215,102 @@ void addMenuItem(MenuItem*& menu, int& menuSize, int& menuCapacity,
     sortMenuByCategory(menu, menuSize);
 }
 
-// Формат строки menu.txt: название, цена и номер категории через табуляцию.
+// Разбирает одну CSV-строку, учитывая кавычки и экранированные кавычки.
+bool parseCsvRow(const std::string& line, std::string& name,
+                 std::string& priceText, std::string& categoryText) {
+    std::string fields[3];
+    int fieldIndex = 0;
+    bool insideQuotes = false;
+    bool quoteClosed = false;
+
+    for (std::size_t i = 0; i < line.size(); ++i) {
+        const char character = line[i];
+        if (insideQuotes) {
+            if (character == '"') {
+                if (i + 1 < line.size() && line[i + 1] == '"') {
+                    fields[fieldIndex] += '"';
+                    ++i;
+                } else {
+                    insideQuotes = false;
+                    quoteClosed = true;
+                }
+            } else {
+                fields[fieldIndex] += character;
+            }
+        } else if (quoteClosed) {
+            if (character != ',') {
+                return false;
+            }
+            ++fieldIndex;
+            quoteClosed = false;
+            if (fieldIndex >= 3) {
+                return false;
+            }
+        } else if (character == ',') {
+            ++fieldIndex;
+            if (fieldIndex >= 3) {
+                return false;
+            }
+        } else if (character == '"') {
+            if (!fields[fieldIndex].empty()) {
+                return false;
+            }
+            insideQuotes = true;
+        } else {
+            fields[fieldIndex] += character;
+        }
+    }
+
+    if (insideQuotes || fieldIndex != 2) {
+        return false;
+    }
+    name = fields[0];
+    priceText = fields[1];
+    categoryText = fields[2];
+    return true;
+}
+
+// Экранирует CSV-поле, если в нем есть запятая, кавычка или перевод строки.
+void writeCsvField(std::ostream& output, const std::string& value) {
+    const bool needsQuotes = value.find(',') != std::string::npos ||
+                             value.find('"') != std::string::npos ||
+                             value.find('\n') != std::string::npos ||
+                             value.find('\r') != std::string::npos;
+    if (!needsQuotes) {
+        output << value;
+        return;
+    }
+
+    output << '"';
+    for (std::size_t i = 0; i < value.size(); ++i) {
+        if (value[i] == '"') {
+            output << '"';
+        }
+        output << value[i];
+    }
+    output << '"';
+}
+
+// Сохраняет меню в CSV: название, цена и номер категории.
 bool saveMenuToFile(const MenuItem menu[], int menuSize) {
     std::ofstream output(kMenuFileName, std::ios::out | std::ios::trunc);
     if (!output) {
         return false;
     }
 
+    output << "название,цена,категория\n";
     for (int i = 0; i < menuSize; ++i) {
-        output << menu[i].name << '\t'
-               << std::setprecision(17) << menu[i].price << '\t'
+        writeCsvField(output, menu[i].name);
+        output << ',' << std::setprecision(17) << menu[i].price << ','
                << static_cast<int>(menu[i].category) << '\n';
     }
     return output.good();
 }
 
-// Загружает корректные строки; повреждённые записи пропускает с предупреждением.
-bool loadMenuFromFile(MenuItem*& menu, int& menuSize, int& menuCapacity) {
-    std::ifstream input(kMenuFileName);
+// Читает CSV или прежний TSV; неверные записи пропускает с предупреждением.
+bool loadMenuFromFile(MenuItem*& menu, int& menuSize, int& menuCapacity,
+                      const char* fileName, bool isCsv) {
+    std::ifstream input(fileName);
     if (!input) {
         return false;
     }
@@ -241,20 +320,36 @@ bool loadMenuFromFile(MenuItem*& menu, int& menuSize, int& menuCapacity) {
     int invalidRows = 0;
     MenuItem* loadedMenu = new MenuItem[loadedCapacity];
     std::string line;
+    bool isFirstLine = true;
 
     while (std::getline(input, line)) {
-        if (line.empty()) {
+        if (isFirstLine && line.size() >= 3 &&
+            static_cast<unsigned char>(line[0]) == 0xEF &&
+            static_cast<unsigned char>(line[1]) == 0xBB &&
+            static_cast<unsigned char>(line[2]) == 0xBF) {
+            line.erase(0, 3);
+        }
+        isFirstLine = false;
+
+        if (line.empty() || (isCsv && line == "название,цена,категория")) {
             continue;
         }
 
-        std::istringstream row(line);
         std::string name;
         std::string priceText;
         std::string categoryText;
-        std::string unexpectedField;
-        if (!std::getline(row, name, '\t') ||
-            !std::getline(row, priceText, '\t') ||
-            !std::getline(row, categoryText) || std::getline(row, unexpectedField)) {
+        bool rowParsed = false;
+        if (isCsv) {
+            rowParsed = parseCsvRow(line, name, priceText, categoryText);
+        } else {
+            std::istringstream row(line);
+            std::string unexpectedField;
+            rowParsed = std::getline(row, name, '\t') &&
+                        std::getline(row, priceText, '\t') &&
+                        std::getline(row, categoryText) &&
+                        !std::getline(row, unexpectedField);
+        }
+        if (!rowParsed) {
             ++invalidRows;
             continue;
         }
@@ -754,10 +849,21 @@ int main() {
         menu[i] = sampleMenu[i];
     }
 
-    if (loadMenuFromFile(menu, menuSize, menuCapacity)) {
+    if (loadMenuFromFile(menu, menuSize, menuCapacity, kMenuFileName, true)) {
         std::cout << "Меню загружено из файла " << kMenuFileName << ".\n";
+    } else if (loadMenuFromFile(menu, menuSize, menuCapacity,
+                                kLegacyMenuFileName, false)) {
+        std::cout << "Меню перенесено из старого файла "
+                  << kLegacyMenuFileName << ".\n";
+        if (saveMenuToFile(menu, menuSize)) {
+            std::cout << "Копия меню сохранена в формате CSV: "
+                      << kMenuFileName << ".\n";
+        } else {
+            std::cout << "Не удалось сохранить меню в файл "
+                      << kMenuFileName << ".\n";
+        }
     } else {
-        std::cout << "Файл меню не найден или недоступен. Используются примеры.\n";
+        std::cout << "Файлы меню не найдены или недоступны. Используются примеры.\n";
         if (!saveMenuToFile(menu, menuSize)) {
             std::cout << "Не удалось создать файл меню " << kMenuFileName << ".\n";
         }
