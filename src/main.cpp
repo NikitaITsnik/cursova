@@ -714,6 +714,16 @@ void manageMenu(MenuItem*& menu, int& menuSize, int& menuCapacity) {
     }
 }
 
+// Показывает приветственную заставку перед началом работы с меню.
+void printWelcomeScreen() {
+    std::cout << "\n"
+              << "============================================================\n"
+              << "                 РЕСТОРАН — МЕНЮ И ЗАКАЗЫ\n"
+              << "          Консольная система оформления заказов\n"
+              << "============================================================\n"
+              << "Добро пожаловать!\n\n";
+}
+
 int main() {
 #ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
@@ -722,6 +732,8 @@ int main() {
 #else
     std::setlocale(LC_ALL, "");
 #endif
+
+    printWelcomeScreen();
 
     const MenuItem sampleMenu[] = {
         {"Салат «Цезарь»", 390.0, MenuCategory::Salads},
