@@ -426,11 +426,21 @@ void editMenuItem(MenuItem menu[], int menuSize) {
         return;
     }
 
-    MenuItem updatedItem;
-    std::cout << "Введите новые данные.\n";
-    if (!readMenuItemFields(updatedItem)) {
+    MenuItem updatedItem = menu[number - 1];
+    std::cout << "Введите новое название блюда: ";
+    if (!std::getline(std::cin >> std::ws, updatedItem.name)) {
         return;
     }
+    if (updatedItem.name.find('\t') != std::string::npos) {
+        std::cout << "В названии нельзя использовать символ табуляции.\n";
+        return;
+    }
+    if (!readPositivePrice(updatedItem.price)) {
+        return;
+    }
+    std::cout << "Категория останется прежней: "
+              << getCategoryName(updatedItem.category) << ".\n";
+
     if (menuContainsName(menu, menuSize, updatedItem.name, number - 1)) {
         std::cout << "Блюдо с таким названием уже есть. Изменения отменены.\n";
         return;
